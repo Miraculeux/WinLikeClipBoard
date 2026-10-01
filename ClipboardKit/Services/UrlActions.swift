@@ -7,7 +7,7 @@ import Foundation
 struct UrlAction: Identifiable {
     let id: String
     let label: String
-    let perform: () -> Void
+    let perform: @MainActor () -> Void
 }
 
 enum UrlActions {
@@ -17,6 +17,7 @@ enum UrlActions {
     /// Closes the clipboard popover before launching so Seeker can take
     /// focus and the user isn't left looking at a now-unrelated history
     /// list on top of the file they wanted to inspect.
+    @MainActor
     static func revealInSeeker(path: String) {
         var comps = URLComponents()
         comps.scheme = "seeker"

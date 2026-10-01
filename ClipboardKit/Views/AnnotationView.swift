@@ -8,7 +8,7 @@ import CoreImage.CIFilterBuiltins
 /// pushed back through `CaptureOutput` so it lands on the pasteboard /
 /// disk just like a fresh capture.
 final class AnnotationWindowController: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = AnnotationWindowController()
+    static let shared = AnnotationWindowController()
 
     private var window: NSWindow?
 
@@ -597,7 +597,7 @@ private final class AnnotationViewController: NSViewController {
 
         panel.begin { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
-            guard let self else { return }
+            guard self != nil else { return }
             let format = accessory.selectedFormat
             let quality = accessory.qualityValue
             let data: Data?

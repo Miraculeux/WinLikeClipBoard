@@ -13,12 +13,13 @@ import Quartz
 /// the call sites in `ClipboardHistoryView` and `ClipboardKitApp` don't
 /// have to change.
 final class ImageQuickPreview: NSObject, @unchecked Sendable {
-    nonisolated(unsafe) static let shared = ImageQuickPreview()
+    static let shared = ImageQuickPreview()
 
     private(set) var currentPath: String?
 
     private override init() { super.init() }
 
+    @MainActor
     func show(path: String) {
         // Switch to .regular so a panel owned by an LSUIElement app can
         // actually become key and receive keyboard input.
@@ -42,6 +43,7 @@ final class ImageQuickPreview: NSObject, @unchecked Sendable {
         }
     }
 
+    @MainActor
     func toggle(path: String) {
         if currentPath == path,
            let panel = QLPreviewPanel.shared(),
@@ -52,6 +54,7 @@ final class ImageQuickPreview: NSObject, @unchecked Sendable {
         }
     }
 
+    @MainActor
     func dismiss() {
         if let panel = QLPreviewPanel.shared(), panel.isVisible {
             panel.orderOut(nil)
@@ -59,6 +62,7 @@ final class ImageQuickPreview: NSObject, @unchecked Sendable {
         cleanup()
     }
 
+    @MainActor
     private func cleanup() {
         currentPath = nil
         if NSApp.activationPolicy() == .regular {
@@ -79,6 +83,7 @@ extension ImageQuickPreview: QLPreviewPanelDataSource, QLPreviewPanelDelegate {
         return URL(fileURLWithPath: path) as NSURL
     }
 
+    @MainActor
     func windowWillClose(_ notification: Notification) {
         cleanup()
     }

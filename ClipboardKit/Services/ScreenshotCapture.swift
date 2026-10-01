@@ -2,6 +2,37 @@ import AppKit
 import ScreenCaptureKit
 import CoreGraphics
 
+/// Coordinate transforms shared by still, scrolling, and video captures.
+enum CaptureGeometry {
+    static func sourceRect(selection: CGRect, screenFrame: CGRect) -> CGRect {
+        CGRect(
+            x: selection.origin.x - screenFrame.origin.x,
+            y: screenFrame.height - ((selection.origin.y - screenFrame.origin.y) + selection.height),
+            width: selection.width,
+            height: selection.height
+        )
+    }
+
+    static func cropRect(selection: CGRect, screenFrame: CGRect, scale: CGFloat, imageSize: CGSize) -> CGRect {
+        let source = sourceRect(selection: selection, screenFrame: screenFrame)
+        return CGRect(
+            x: (source.origin.x * scale).rounded(),
+            y: (source.origin.y * scale).rounded(),
+            width: (source.width * scale).rounded(),
+            height: (source.height * scale).rounded()
+        ).intersection(CGRect(origin: .zero, size: imageSize))
+    }
+
+    static func viewRect(fromCG rect: CGRect, screenFrame: CGRect, primaryHeight: CGFloat) -> CGRect {
+        CGRect(
+            x: rect.origin.x - screenFrame.origin.x,
+            y: primaryHeight - (rect.origin.y + rect.height) - screenFrame.origin.y,
+            width: rect.width,
+            height: rect.height
+        )
+    }
+}
+
 /// Coordinates an interactive screen-region snapshot.
 ///
 /// On `begin()`, a dim gray overlay is shown over every connected display.
@@ -9,7 +40,7 @@ import CoreGraphics
 /// overlay). On mouse-up the overlay is dismissed and the selected region is
 /// captured into `NSPasteboard.general` as an image. Pressing ESC cancels.
 final class ScreenshotCapture: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = ScreenshotCapture()
+    static let shared = ScreenshotCapture()
 
     private var overlayWindows: [SelectionWindow] = []
     private var isActive = false
@@ -338,14 +369,10 @@ final class ScreenshotCapture: @unchecked Sendable {
         // Convert the AppKit global rect (origin bottom-left of the primary
         // display) into pixel coordinates within the frozen image, whose
         // origin is top-left and whose size is the screen's point size × scale.
-        let originX = (screenRect.origin.x - screen.frame.origin.x) * scale
-        let originYFromTop = (screen.frame.height - ((screenRect.origin.y - screen.frame.origin.y) + screenRect.height)) * scale
-        let cropRect = CGRect(
-            x: originX.rounded(),
-            y: originYFromTop.rounded(),
-            width: (screenRect.width * scale).rounded(),
-            height: (screenRect.height * scale).rounded()
-        ).intersection(CGRect(x: 0, y: 0, width: frozen.width, height: frozen.height))
+        let cropRect = CaptureGeometry.cropRect(
+            selection: screenRect, screenFrame: screen.frame, scale: scale,
+            imageSize: CGSize(width: frozen.width, height: frozen.height)
+        )
 
         guard !cropRect.isNull, cropRect.width >= 1, cropRect.height >= 1,
               let cropped = frozen.cropping(to: cropRect) else {
@@ -381,9 +408,7 @@ final class ScreenshotCapture: @unchecked Sendable {
 
             // Convert the AppKit global rect into screen-local coordinates with origin top-left,
             // which is what ScreenCaptureKit's sourceRect expects (in points relative to the display).
-            let originX = screenRect.origin.x - screen.frame.origin.x
-            let originYFromTop = (screen.frame.height) - ((screenRect.origin.y - screen.frame.origin.y) + screenRect.height)
-            let sourceRect = CGRect(x: originX, y: originYFromTop, width: screenRect.width, height: screenRect.height)
+            let sourceRect = CaptureGeometry.sourceRect(selection: screenRect, screenFrame: screen.frame)
 
             let scale = screen.backingScaleFactor
             let filter = SCContentFilter(display: scDisplay, excludingWindows: [])
@@ -1106,13 +1131,7 @@ final class SelectionView: NSView {
     /// overlay view's AppKit coordinates (origin bottom-left of `screen`).
     fileprivate static func appKitViewRect(fromCG cgRect: CGRect, on screen: NSScreen) -> NSRect {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
-        let appKitGlobalY = primaryHeight - (cgRect.origin.y + cgRect.height)
-        return NSRect(
-            x: cgRect.origin.x - screen.frame.origin.x,
-            y: appKitGlobalY - screen.frame.origin.y,
-            width: cgRect.width,
-            height: cgRect.height
-        )
+        return CaptureGeometry.viewRect(fromCG: cgRect, screenFrame: screen.frame, primaryHeight: primaryHeight)
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -1470,7 +1489,7 @@ final class SelectionView: NSView {
 /// Tiny floating numeric countdown shown before the selection overlay
 /// appears, so the user can stage menus / content before the capture.
 final class CountdownHUD: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = CountdownHUD()
+    static let shared = CountdownHUD()
 
     private var panel: NSPanel?
     private var timer: Timer?

@@ -168,7 +168,7 @@ final class PinnedImageWindow: NSPanel {
 /// Holds strong references to active pinned windows so they aren't released
 /// by ARC when the caller scope ends.
 private final class PinnedWindowRegistry: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = PinnedWindowRegistry()
+    static let shared = PinnedWindowRegistry()
     private var windows: Set<NSPanel> = []
     func register(_ w: NSPanel) { windows.insert(w) }
     func unregister(_ w: NSPanel) { windows.remove(w) }

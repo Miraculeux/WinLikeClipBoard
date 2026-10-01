@@ -17,9 +17,11 @@ struct HistorySectionBucket: Identifiable {
     /// Group `indexedItems` (preserving order) into sections. Buckets:
     /// "Pinned" → "Today" → "Yesterday" → "Earlier this week" → "Older".
     /// Empty buckets are dropped.
-    static func bucketize(_ indexedItems: [(offset: Int, element: ClipboardItem)]) -> [HistorySectionBucket] {
-        let now = Date()
-        let cal = Calendar.current
+    static func bucketize(
+        _ indexedItems: [(offset: Int, element: ClipboardItem)],
+        now: Date = Date(),
+        calendar cal: Calendar = .current
+    ) -> [HistorySectionBucket] {
         let startOfToday = cal.startOfDay(for: now)
         guard let startOfYesterday = cal.date(byAdding: .day, value: -1, to: startOfToday),
               let weekAgo = cal.date(byAdding: .day, value: -7, to: startOfToday) else {
@@ -64,6 +66,7 @@ struct HistorySectionBucket: Identifiable {
 struct SectionHeader: View {
     let title: String
     let count: Int
+    let onDelete: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -78,6 +81,17 @@ struct SectionHeader: View {
                 .padding(.vertical, 1)
                 .background(Capsule().fill(.quaternary.opacity(0.5)))
             Spacer()
+            if let onDelete {
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundColor(.red)
+                        .frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help("Delete all visible items in \(title)")
+                .accessibilityLabel("Delete all visible items in \(title)")
+            }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 4)

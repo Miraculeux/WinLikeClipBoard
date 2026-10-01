@@ -11,6 +11,8 @@ Runs as a menu bar app.
 - Large-text sidecar files to keep the DB small
 - Search across history
 - Pin items (persisted, exempt from trim)
+- Delete all visible records in a time group from its header after confirmation;
+  search/type/category filters are respected and pinned records are preserved
 - Drag in / drag out of the popover (files, images, text)
 - Auto-fetched link previews (title + image + favicon) for URL items
 - Configurable max history size, large-file threshold, and storage location
@@ -61,6 +63,9 @@ macOS's built-in `⌘⇧3` / `⌘⇧4` shortcuts; set your own in Settings.
 
 ## Build
 
+Compiler warnings are treated as errors in both Debug and Release builds,
+including Swift Package builds.
+
 ```bash
 xcodegen generate
 xcodebuild -project ClipboardKit.xcodeproj \
@@ -73,6 +78,29 @@ xcodebuild -project ClipboardKit.xcodeproj \
 
 The built app will be at
 `.build/xcode/Build/Products/Release/ClipboardKit.app`.
+
+## Unit tests
+
+```bash
+swift test
+swift test --enable-code-coverage
+```
+
+VS Code also provides a `test` task. The Swift Package test target exercises
+the production code without launching the menu bar app.
+
+Coverage includes history import/deduplication/trimming, pinning and deletion,
+time-group boundaries (including daylight saving time), category/type/search
+filters and screenshot OCR search, SQLite persistence and legacy migration,
+snippet CRUD/storage/templates, paste transforms, settings and hotkey bindings,
+URL detection, screenshot coordinate conversion, recording dimensions/GIF
+sampling, and pixel-exact scrolling screenshot stitching.
+
+Tests use temporary directories, isolated UserDefaults suites, and a private
+pasteboard. They do not change the system clipboard, request screen-recording
+or Accessibility permission, register global hotkeys, or fetch network metadata.
+Actual screen capture, UI interactions, and simulated paste into other apps
+still require manual/integration testing.
 
 ## Install
 

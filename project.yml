@@ -24,6 +24,8 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: "Copyright © 2026. All rights reserved."
         CODE_SIGN_ENTITLEMENTS: ClipboardKit/ClipboardKit.entitlements
         SWIFT_VERSION: "6.0"
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+        GCC_TREAT_WARNINGS_AS_ERRORS: YES
         ENABLE_HARDENED_RUNTIME: NO
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: 917D00D26282ED24CBD8014154B1AE304E4E6021

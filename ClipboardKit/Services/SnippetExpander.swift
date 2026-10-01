@@ -29,7 +29,11 @@ enum SnippetExpander {
 
     /// Apply variable substitution to `template`. Returns the input
     /// unchanged when there are no `{…}` placeholders.
-    static func expand(_ template: String, now: Date = Date()) -> String {
+    static func expand(
+        _ template: String,
+        now: Date = Date(),
+        clipboard: () -> String = { NSPasteboard.general.string(forType: .string) ?? "" }
+    ) -> String {
         let ns = template as NSString
         let range = NSRange(location: 0, length: ns.length)
         let matches = placeholderRegex.matches(in: template, range: range)
@@ -47,7 +51,7 @@ enum SnippetExpander {
                 let r = m.range(at: 2)
                 return r.location == NSNotFound ? nil : ns.substring(with: r)
             }()
-            if let replacement = replacement(for: name, arg: arg, now: now) {
+            if let replacement = replacement(for: name, arg: arg, now: now, clipboard: clipboard) {
                 result += replacement
             } else {
                 // Unknown placeholder — leave it in so the user notices.
@@ -61,7 +65,7 @@ enum SnippetExpander {
         return result
     }
 
-    private static func replacement(for name: String, arg: String?, now: Date) -> String? {
+    private static func replacement(for name: String, arg: String?, now: Date, clipboard: () -> String) -> String? {
         switch name {
         case "date":
             if let format = arg {
@@ -84,7 +88,7 @@ enum SnippetExpander {
             f.timeStyle = .medium
             return f.string(from: now)
         case "clipboard":
-            return NSPasteboard.general.string(forType: .string) ?? ""
+            return clipboard()
         case "uuid":
             return UUID().uuidString.lowercased()
         case "cursor":

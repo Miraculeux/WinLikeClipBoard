@@ -183,8 +183,29 @@ struct ClipboardHistoryView: View {
 /// doesn't tear down rows above/below the scroll area.
 struct HistoryListView: View {
     @EnvironmentObject var clipboardManager: ClipboardManager
+    @State private var sectionPendingDeletion: HistorySectionBucket?
 
     var body: some View {
+        historyContent
+            .alert(
+                "Delete grouped items?",
+                isPresented: Binding(
+                    get: { sectionPendingDeletion != nil },
+                    set: { if !$0 { sectionPendingDeletion = nil } }
+                ),
+                presenting: sectionPendingDeletion
+            ) { section in
+                Button("Cancel", role: .cancel) {}
+                Button("Delete", role: .destructive) {
+                    clipboardManager.deleteItems(section.entries.map(\.item))
+                }
+            } message: { section in
+                Text("Delete \(section.entries.count) visible items in \"\(section.title)\"? This cannot be undone. Pinned items and items hidden by filters will be kept.")
+            }
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
         // Snippets live in a parallel data store and have their own row
         // chrome / context menu; route them to a dedicated subview rather
         // than trying to coerce them through `ClipboardItemRow`.
@@ -225,7 +246,13 @@ struct HistoryListView: View {
                                     .id(entry.item.id)
                                 }
                             } header: {
-                                SectionHeader(title: section.title, count: section.entries.count)
+                                SectionHeader(
+                                    title: section.title,
+                                    count: section.entries.count,
+                                    onDelete: section.id == "pinned" ? nil : {
+                                        sectionPendingDeletion = section
+                                    }
+                                )
                             }
                         }
                     }

@@ -10,7 +10,7 @@ import LinkPresentation
 /// Coalesces concurrent requests for the same URL so a burst of duplicate
 /// copies doesn't open multiple network sockets to the same host.
 final class LinkMetadataService: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = LinkMetadataService()
+    static let shared = LinkMetadataService()
 
     private let queue = DispatchQueue(label: "ClipboardKit.LinkMetadata", qos: .utility)
     /// URLs currently being fetched. Guarded by `queue`.

@@ -15,7 +15,7 @@ import CoreGraphics
 ///      the capture; the stitched PNG is written to `NSPasteboard.general`.
 ///      Pressing **Cancel** or Esc throws the result away.
 final class LongScreenshotCapture: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = LongScreenshotCapture()
+    static let shared = LongScreenshotCapture()
 
     private var overlayWindows: [SelectionWindow] = []
     private var indicator: LongCaptureIndicatorPanel?
@@ -93,9 +93,7 @@ final class LongScreenshotCapture: @unchecked Sendable {
         }
 
         // Same AppKit→top-left conversion ScreenshotCapture does.
-        let originX = screenRect.origin.x - screen.frame.origin.x
-        let originYFromTop = screen.frame.height - ((screenRect.origin.y - screen.frame.origin.y) + screenRect.height)
-        let sourceRect = CGRect(x: originX, y: originYFromTop, width: screenRect.width, height: screenRect.height)
+        let sourceRect = CaptureGeometry.sourceRect(selection: screenRect, screenFrame: screen.frame)
         let scale = screen.backingScaleFactor
 
         // Show the indicator panel BEFORE building the SCContentFilter so we can

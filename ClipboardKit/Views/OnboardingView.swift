@@ -5,7 +5,7 @@ import SwiftUI
 /// granting Screen Recording permission and reviewing the default hotkeys,
 /// then flips `SettingsManager.hasSeenOnboarding` so it never reappears.
 final class OnboardingWindowController: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = OnboardingWindowController()
+    static let shared = OnboardingWindowController()
 
     private var window: NSWindow?
 

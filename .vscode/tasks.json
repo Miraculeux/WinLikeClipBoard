@@ -28,6 +28,16 @@
             "presentation": { "reveal": "always", "clear": true }
         },
         {
+            "label": "test",
+            "type": "shell",
+            "command": "swift",
+            "args": ["test"],
+            "options": { "cwd": "${workspaceFolder}" },
+            "group": "test",
+            "problemMatcher": ["$gcc"],
+            "presentation": { "reveal": "always", "clear": true }
+        },
+        {
             "label": "clean",
             "type": "shell",
             "command": "rm",

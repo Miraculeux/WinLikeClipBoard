@@ -19,6 +19,7 @@ struct ClipboardKitApp: App {
     }
 }
 
+@MainActor
 class AppDelegate: NSObject, NSApplicationDelegate {
     nonisolated(unsafe) static private(set) var shared: AppDelegate!
     var statusItem: NSStatusItem!

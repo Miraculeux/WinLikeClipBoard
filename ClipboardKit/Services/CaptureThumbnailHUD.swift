@@ -4,7 +4,7 @@ import AppKit
 /// the active screen right after a capture. Click to open the annotator;
 /// click ✕ to dismiss; auto-fades after a few seconds.
 final class CaptureThumbnailHUD: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = CaptureThumbnailHUD()
+    static let shared = CaptureThumbnailHUD()
 
     private var panel: ThumbnailPanel?
     private var dismissWork: DispatchWorkItem?

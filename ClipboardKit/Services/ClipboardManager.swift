@@ -5,7 +5,7 @@ import Carbon.HIToolbox
 import CryptoKit
 
 class ClipboardManager: ObservableObject, @unchecked Sendable {
-    nonisolated(unsafe) static let shared = ClipboardManager()
+    static let shared = ClipboardManager()
 
     @Published var history: [ClipboardItem] = []
     @Published var searchText: String = ""
@@ -32,8 +32,8 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
 
     private var timer: Timer?
     private var lastChangeCount: Int = 0
-    private let pasteboard = NSPasteboard.general
-    private let settings = SettingsManager.shared
+    private let pasteboard: NSPasteboard
+    private let settings: SettingsManager
 
     // Cached pasteboard type constants (avoid reconstructing each tick).
     private static let fileURLType = NSPasteboard.PasteboardType("public.file-url")
@@ -54,16 +54,37 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
     /// SQLite-backed history persistence. Replaces the previous
     /// `history.json` blob. Reads/writes happen on the store's internal
     /// queue; we just hand it snapshots.
-    private let store = HistoryStore.shared
+    private let store: HistoryStore
     /// Snippet library persistence.
-    private let snippetStore = SnippetStore.shared
+    private let snippetStore: SnippetStore
     private var pendingSnippetSave: DispatchWorkItem?
 
-    private init() {
+    private convenience init() {
+        self.init(
+            settings: .shared,
+            pasteboard: .general,
+            store: .shared,
+            snippetStore: .shared
+        )
+    }
+
+    init(
+        settings: SettingsManager,
+        pasteboard: NSPasteboard,
+        store: HistoryStore,
+        snippetStore: SnippetStore,
+        loadPersistedData: Bool = true
+    ) {
+        self.settings = settings
+        self.pasteboard = pasteboard
+        self.store = store
+        self.snippetStore = snippetStore
         lastChangeCount = pasteboard.changeCount
         setupFilterPipeline()
-        loadHistoryAsync()
-        loadSnippetsAsync()
+        if loadPersistedData {
+            loadHistoryAsync()
+            loadSnippetsAsync()
+        }
     }
 
     // Threshold above which a text item's full body is stored on disk and only
@@ -597,6 +618,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
         }
     }
 
+    @MainActor
     func pasteItem(_ item: ClipboardItem, asPlainText: Bool = false) {
         pasteItem(item, transform: asPlainText ? .plainText : .none)
     }
@@ -604,6 +626,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
     /// Paste `item` into the previously-focused app, optionally rewriting any
     /// text payload before it hits the pasteboard. Image and file items
     /// ignore the transform.
+    @MainActor
     func pasteItem(_ item: ClipboardItem, transform: PasteTransform) {
         // `alwaysPastePlainText` is a settings-level baseline; an explicit
         // `.none` from a caller is upgraded to `.plainText` so the global
@@ -714,6 +737,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
         finalizePasteAndSimulate(restore: restoreSnapshot)
     }
 
+    @MainActor
     private func finalizePasteAndSimulate(restore: PasteboardSnapshot? = nil) {
         lastChangeCount = pasteboard.changeCount
         AppDelegate.shared.closePopoverAndRestoreFocus { [weak self] in
@@ -796,8 +820,26 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
     }
 
     func deleteItem(_ item: ClipboardItem) {
-        history.removeAll { $0.id == item.id }
-        cleanupFile(for: item)
+        deleteItems([item])
+    }
+
+    func deleteItems(_ items: [ClipboardItem]) {
+        let ids = Set(items.map(\.id))
+        let removed = history.filter { ids.contains($0.id) }
+        history.removeAll { ids.contains($0.id) }
+        if let selectedID = keyboardSelectedID, ids.contains(selectedID) {
+            keyboardSelectedID = nil
+        }
+        for item in removed {
+            if let fileName = item.fileName {
+                ThumbnailCache.shared.invalidate(path: fileName)
+            }
+        }
+        DispatchQueue.global(qos: .utility).async {
+            for item in removed {
+                Self.cleanupFileSync(for: item)
+            }
+        }
         scheduleSave()
     }
 
@@ -1026,7 +1068,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
                 }
             }
             .receive(on: DispatchQueue.main)
-            .assign(to: \.filteredHistory, on: self)
+            .sink { [weak self] in self?.filteredHistory = $0 }
 
         // Parallel pipeline for the snippet library: only the search field is
         // shared with the history view, so reuse `$searchText`. Filtering is
@@ -1044,7 +1086,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
                 }
             }
             .receive(on: DispatchQueue.main)
-            .assign(to: \.filteredSnippets, on: self)
+            .sink { [weak self] in self?.filteredSnippets = $0 }
     }
 
     // MARK: - Snippet library
@@ -1096,6 +1138,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
     /// `pasteItem(_:transform:)`. Template placeholders (`{date}`,
     /// `{clipboard}`, …) are expanded *before* the transform so case rules
     /// apply to the final rendered string.
+    @MainActor
     func pasteSnippet(_ snippet: Snippet, transform: PasteTransform = .none) {
         let effective: PasteTransform = {
             if transform != .none { return transform }

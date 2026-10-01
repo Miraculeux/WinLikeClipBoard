@@ -14,11 +14,10 @@ import SQLite3
 /// - **Off-main.** All read/write methods are intended to run from a utility
 ///   queue; the `ClipboardManager` is responsible for the queue hop.
 ///
-/// `nonisolated(unsafe)` is safe because every public method serializes on
-/// its own internal serial queue and the SQLite handle is never touched from
-/// any other code path.
+/// Every public method serializes on its own internal queue; the SQLite
+/// handle is never touched from any other code path.
 final class HistoryStore: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = HistoryStore()
+    static let shared = HistoryStore()
 
     private var db: OpaquePointer?
     private let queue = DispatchQueue(label: "ClipboardKit.HistoryStore", qos: .utility)
@@ -34,12 +33,19 @@ final class HistoryStore: @unchecked Sendable {
         OpaquePointer(bitPattern: -1), to: sqlite3_destructor_type.self
     )
 
-    private init() {
+    private convenience init() {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let appDir = appSupport.appendingPathComponent("ClipboardKit")
-        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
-        self.dbURL = appDir.appendingPathComponent("history.sqlite")
-        self.legacyJSONURL = appDir.appendingPathComponent("history.json")
+        self.init(directory: appSupport.appendingPathComponent("ClipboardKit"))
+    }
+
+    init(directory: URL) {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            NSLog("[HistoryStore] create directory failed: %@", error.localizedDescription)
+        }
+        self.dbURL = directory.appendingPathComponent("history.sqlite")
+        self.legacyJSONURL = directory.appendingPathComponent("history.json")
         openDatabase()
         createSchema()
     }

@@ -80,7 +80,7 @@ struct HotkeyBinding: Equatable, Codable {
 /// Centralized Carbon hotkey registration. Replaces per-call boilerplate
 /// scattered across `AppDelegate`. Bindings come from `SettingsManager`.
 final class HotkeyManager: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = HotkeyManager()
+    static let shared = HotkeyManager()
 
     private var refs: [HotkeyAction: EventHotKeyRef] = [:]
     private var handlerInstalled = false

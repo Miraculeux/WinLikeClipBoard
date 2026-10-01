@@ -3,9 +3,9 @@ import SwiftUI
 import ServiceManagement
 
 class SettingsManager: ObservableObject, @unchecked Sendable {
-    nonisolated(unsafe) static let shared = SettingsManager()
+    static let shared = SettingsManager()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     private enum Keys {
         static let maxHistoryCount = "maxHistoryCount"
@@ -141,7 +141,12 @@ class SettingsManager: ObservableObject, @unchecked Sendable {
         largeFileThresholdMB * 1_000_000
     }
 
-    private init() {
+    init(
+        defaults: UserDefaults = .standard,
+        synchronizeLoginItem: Bool = true,
+        initializeStorageDirectories: Bool = true
+    ) {
+        self.defaults = defaults
         // Set defaults
         let defaultStoragePath = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             .appendingPathComponent("ClipboardKit/LargeFiles").path
@@ -212,12 +217,16 @@ class SettingsManager: ObservableObject, @unchecked Sendable {
         self.recordHandoffEphemeral = defaults.bool(forKey: Keys.recordHandoffEphemeral)
 
         // Ensure storage directory exists
-        ensureStorageDirectoryExists()
-        ensureScreenshotsFolderExists()
+        if initializeStorageDirectories {
+            ensureStorageDirectoryExists()
+            ensureScreenshotsFolderExists()
+        }
 
         // Sync login item state with system on next run loop to avoid layout recursion
-        DispatchQueue.main.async { [weak self] in
-            self?.syncLoginItemStatus()
+        if synchronizeLoginItem {
+            DispatchQueue.main.async { [weak self] in
+                self?.syncLoginItemStatus()
+            }
         }
     }
 

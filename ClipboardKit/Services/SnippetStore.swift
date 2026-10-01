@@ -15,12 +15,19 @@ final class SnippetStore: @unchecked Sendable {
     private var pendingSave: DispatchWorkItem?
     private static let saveDebounce: TimeInterval = 0.4
 
-    private init() {
+    private convenience init() {
         let appSupport = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        let appDir = appSupport.appendingPathComponent("ClipboardKit")
-        try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true)
-        self.fileURL = appDir.appendingPathComponent("snippets.json")
+        self.init(directory: appSupport.appendingPathComponent("ClipboardKit"))
+    }
+
+    init(directory: URL) {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        } catch {
+            NSLog("[SnippetStore] create directory failed: %@", error.localizedDescription)
+        }
+        self.fileURL = directory.appendingPathComponent("snippets.json")
     }
 
     func loadAll() -> [Snippet] {

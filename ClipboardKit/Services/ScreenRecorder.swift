@@ -20,7 +20,7 @@ import VideoToolbox
 ///      If `outputGIF` is true, the file is then transcoded to .gif via
 ///      sampled CGImages and ImageIO.
 final class ScreenRecorder: NSObject, @unchecked Sendable {
-    nonisolated(unsafe) static let shared = ScreenRecorder()
+    static let shared = ScreenRecorder()
 
     enum Output { case mp4, gif }
 
@@ -90,10 +90,7 @@ final class ScreenRecorder: NSObject, @unchecked Sendable {
         // Convert AppKit screen-coords (bottom-left origin) into the
         // ScreenCaptureKit `sourceRect` space (points relative to the
         // display, top-left origin).
-        let originX = screenRect.origin.x - screen.frame.origin.x
-        let originYFromTop = screen.frame.height - ((screenRect.origin.y - screen.frame.origin.y) + screenRect.height)
-        let cgRect = CGRect(x: originX, y: originYFromTop,
-                            width: screenRect.width, height: screenRect.height)
+        let cgRect = CaptureGeometry.sourceRect(selection: screenRect, screenFrame: screen.frame)
         activeRect = cgRect
 
         Task { [weak self] in
@@ -112,10 +109,9 @@ final class ScreenRecorder: NSObject, @unchecked Sendable {
             let cfg = SCStreamConfiguration()
             cfg.sourceRect = sourceRect
             // Even-pixel dimensions are required by the H.264 encoder.
-            let pxW = Int(sourceRect.width * scale) & ~1
-            let pxH = Int(sourceRect.height * scale) & ~1
-            cfg.width = max(2, pxW)
-            cfg.height = max(2, pxH)
+            let dimensions = Self.encodingDimensions(size: sourceRect.size, scale: scale)
+            cfg.width = dimensions.width
+            cfg.height = dimensions.height
             cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30) // ~30 fps cap
             cfg.queueDepth = 6
             cfg.showsCursor = true
@@ -257,7 +253,7 @@ final class ScreenRecorder: NSObject, @unchecked Sendable {
         pb.setString(finalMP4.path, forType: .string)
 
         // Thumbnail HUD with the first frame.
-        if let preview = thumbnailImage(for: finalMP4) {
+        if let preview = await thumbnailImage(for: finalMP4) {
             CaptureThumbnailHUD.shared.show(image: preview, savedURL: finalMP4)
         }
         ToastCenter.shared.show("Recorded \(finalMP4.lastPathComponent)")
@@ -322,13 +318,13 @@ final class ScreenRecorder: NSObject, @unchecked Sendable {
         return f
     }()
 
-    private func thumbnailImage(for url: URL) -> NSImage? {
+    private func thumbnailImage(for url: URL) async -> NSImage? {
         let asset = AVURLAsset(url: url)
         let gen = AVAssetImageGenerator(asset: asset)
         gen.appliesPreferredTrackTransform = true
         let cg: CGImage?
         do {
-            cg = try gen.copyCGImage(at: CMTime(seconds: 0.05, preferredTimescale: 600), actualTime: nil)
+            cg = try await gen.image(at: CMTime(seconds: 0.05, preferredTimescale: 600)).image
         } catch {
             cg = nil
         }
@@ -366,14 +362,23 @@ final class ScreenRecorder: NSObject, @unchecked Sendable {
         // Downsample frames to a max 720 px short side so the GIF stays
         // under a sensible file size on a 4K source.
         for (cg, _) in frames {
-            let scaled = downsample(cg, maxShortSide: 720) ?? cg
+            let scaled = Self.downsample(cg, maxShortSide: 720) ?? cg
             CGImageDestinationAddImage(dest, scaled, frameProps as CFDictionary)
         }
         guard CGImageDestinationFinalize(dest) else { return nil }
         return url
     }
 
-    private func downsample(_ cg: CGImage, maxShortSide: Int) -> CGImage? {
+    static func encodingDimensions(size: CGSize, scale: CGFloat) -> (width: Int, height: Int) {
+        (max(2, Int(size.width * scale) & ~1), max(2, Int(size.height * scale) & ~1))
+    }
+
+    static func shouldSampleGIF(at time: CMTime, lastTime: CMTime?, targetFPS: Double) -> Bool {
+        let interval = CMTime(seconds: 1.0 / targetFPS, preferredTimescale: 600)
+        return CMTimeCompare(CMTimeSubtract(time, lastTime ?? .negativeInfinity), interval) >= 0
+    }
+
+    static func downsample(_ cg: CGImage, maxShortSide: Int) -> CGImage? {
         let w = cg.width, h = cg.height
         let shorter = min(w, h)
         if shorter <= maxShortSide { return cg }
@@ -411,7 +416,7 @@ extension ScreenRecorder: SCStreamOutput, SCStreamDelegate {
             return
         }
 
-        var sampleTime = CMSampleBufferGetPresentationTimeStamp(buffer)
+        let sampleTime = CMSampleBufferGetPresentationTimeStamp(buffer)
         if !isWriting {
             // Start the writer's timeline at this frame's PTS so playback
             // starts at t=0 in the final file.
@@ -429,9 +434,7 @@ extension ScreenRecorder: SCStreamOutput, SCStreamDelegate {
         // GIF sampling at ~12 fps so the captured slice list stays compact
         // even on long recordings. Uses a CG snapshot of the frame.
         if requestedOutput == .gif {
-            let interval = CMTime(seconds: 1.0 / gifTargetFPS, preferredTimescale: 600)
-            let lastTime = gifFrames.last?.time ?? .negativeInfinity
-            if CMTimeCompare(CMTimeSubtract(sampleTime, lastTime), interval) >= 0 {
+            if Self.shouldSampleGIF(at: sampleTime, lastTime: gifFrames.last?.time, targetFPS: gifTargetFPS) {
                 if let cg = Self.cgImage(from: pixelBuffer) {
                     gifFrames.append((cg, sampleTime))
                     if gifFrames.count > gifMaxFrames {
@@ -440,7 +443,6 @@ extension ScreenRecorder: SCStreamOutput, SCStreamDelegate {
                 }
             }
         }
-        _ = sampleTime
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
@@ -461,7 +463,7 @@ extension ScreenRecorder: SCStreamOutput, SCStreamDelegate {
 /// just for region selection; on mouse-up it calls the closure instead
 /// of capturing a still.
 final class RegionPickerForRecording: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = RegionPickerForRecording()
+    static let shared = RegionPickerForRecording()
 
     private var overlayWindows: [SelectionWindow] = []
     private var completion: ((NSRect, NSScreen) -> Void)?
@@ -481,7 +483,7 @@ final class RegionPickerForRecording: @unchecked Sendable {
                     snapshots[screen] = img
                 }
             }
-            self.overlayWindows = NSScreen.screens.map { screen in
+            self.overlayWindows = NSScreen.screens.map { [self] screen in
                 let w = SelectionWindow(screen: screen, snapshot: snapshots[screen])
                 w.onFinish = { [weak self] rect, screen in
                     self?.finish(rect: rect, screen: screen)

@@ -6,7 +6,7 @@ import ImageIO
 /// Keeps the SwiftUI list snappy by avoiding synchronous full-resolution
 /// `NSImage(contentsOfFile:)` calls during scrolling.
 final class ThumbnailCache: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = ThumbnailCache()
+    static let shared = ThumbnailCache()
 
     private let cache: NSCache<NSString, NSImage> = {
         let c = NSCache<NSString, NSImage>()
@@ -43,7 +43,7 @@ final class ThumbnailCache: @unchecked Sendable {
         queue.async { [weak self] in
             let img = Self.makeThumbnail(path: path, maxPixel: maxPixel)
             if let img = img, let self = self {
-                self.cache.setObject(img, forKey: key)
+                self.cache.setObject(img, forKey: Self.key(path: path, maxPixel: maxPixel))
                 self.keysLock.lock()
                 self.trackedKeys[path, default: []].insert(Int(maxPixel))
                 self.keysLock.unlock()
@@ -86,7 +86,7 @@ final class ThumbnailCache: @unchecked Sendable {
 /// Tiny in-memory cache for `isDirectory` lookups so SwiftUI rows don't stat
 /// the filesystem on every redraw.
 final class FileTypeCache: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = FileTypeCache()
+    static let shared = FileTypeCache()
 
     /// `NSCache` gives us automatic LRU-ish eviction under memory pressure and
     /// a hard count limit, so this never grows without bound (unlike a plain

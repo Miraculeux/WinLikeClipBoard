@@ -9,7 +9,7 @@ import AppKit
 ///   2. Optionally write the PNG to disk (Save to disk setting).
 ///   3. Optionally show the floating thumbnail HUD (post-capture preview).
 final class CaptureOutput: @unchecked Sendable {
-    nonisolated(unsafe) static let shared = CaptureOutput()
+    static let shared = CaptureOutput()
 
     /// One-shot hint that the next PNG to land on the pasteboard came from
     /// our capture pipeline (region/window/full-screen/long screenshot).
@@ -21,12 +21,14 @@ final class CaptureOutput: @unchecked Sendable {
 
     private init() {}
 
-    private static let filenameFormatter: DateFormatter = {
+    static func destinationURL(folder: String, date: Date, timeZone: TimeZone = .current) -> URL {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = timeZone
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        return f
-    }()
+        return URL(fileURLWithPath: folder)
+            .appendingPathComponent("Screenshot \(f.string(from: date)).png")
+    }
 
     /// Hand a finalized screenshot to the user.
     /// - Parameters:
@@ -65,8 +67,7 @@ final class CaptureOutput: @unchecked Sendable {
     private func writeToDisk(pngData: Data, folder: String) -> URL? {
         let fm = FileManager.default
         try? fm.createDirectory(atPath: folder, withIntermediateDirectories: true)
-        let name = "Screenshot \(Self.filenameFormatter.string(from: Date())).png"
-        let url = URL(fileURLWithPath: folder).appendingPathComponent(name)
+        let url = Self.destinationURL(folder: folder, date: Date())
         do {
             try pngData.write(to: url)
             return url

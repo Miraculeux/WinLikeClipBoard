@@ -8,7 +8,20 @@ let package = Package(
         .executableTarget(
             name: "ClipboardKit",
             path: "ClipboardKit",
-            exclude: ["ClipboardKit.entitlements"]
+            exclude: ["ClipboardKit.entitlements", "Assets.xcassets"],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .testTarget(
+            name: "ClipboardKitTests",
+            dependencies: ["ClipboardKit"],
+            path: "ClipboardKitTests",
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
         )
     ]
 )
