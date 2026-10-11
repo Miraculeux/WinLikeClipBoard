@@ -196,6 +196,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// its own selection state to keep the highlight stable when the user
     /// flips between tabs.
     private func seedKeyboardSelection() {
+        guard clipboardManager.selectedCategory != .sleep else { return }
         if clipboardManager.selectedCategory == .snippets {
             if clipboardManager.keyboardSelectedSnippetID == nil {
                 clipboardManager.keyboardSelectedSnippetID = clipboardManager.filteredSnippets.first?.id
@@ -208,6 +209,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handlePopoverKey(_ event: NSEvent) -> NSEvent? {
+        if clipboardManager.selectedCategory == .sleep {
+            if event.keyCode == 53 {
+                popover.performClose(nil)
+                return nil
+            }
+            return event
+        }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let transform = PasteTransform.from(modifiers: mods)
         let isSnippets = clipboardManager.selectedCategory == .snippets

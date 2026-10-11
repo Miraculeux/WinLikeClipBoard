@@ -1015,9 +1015,8 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
         filterCancellable = Publishers.CombineLatest4(historyStream, queryStream, categoryStream, typeStream)
             .receive(on: DispatchQueue.global(qos: .userInitiated))
             .map { history, query, category, typeFilter -> [ClipboardItem] in
-                // The snippets tab uses a different model; skip the history
-                // filter entirely when it's selected so we don't waste work.
-                guard category != .snippets else { return [] }
+                // Non-history tabs do not need clipboard filtering.
+                guard category != .snippets, category != .sleep else { return [] }
                 let categoryFiltered: [ClipboardItem]
                 switch category {
                 case .clipboard:
@@ -1048,7 +1047,7 @@ class ClipboardManager: ObservableObject, @unchecked Sendable {
                         if item.contentType == .fileURL { return true }
                         return false
                     }
-                case .snippets:
+                case .snippets, .sleep:
                     categoryFiltered = []
                 }
                 guard !query.isEmpty else { return categoryFiltered }
@@ -1229,11 +1228,12 @@ enum PasteTransform: Sendable, Equatable, CaseIterable {
 
 /// Top-level segmentation surfaced in the history popover.
 /// `.clipboard` shows text/rich-text/file items; `.screenshots` shows images;
-/// `.snippets` shows the user's curated snippet library.
+/// `.snippets` shows the user's curated snippet library; `.sleep` configures power schedules.
 enum HistoryCategory: String, CaseIterable, Identifiable {
     case clipboard
     case screenshots
     case snippets
+    case sleep
 
     var id: String { rawValue }
 
@@ -1242,6 +1242,7 @@ enum HistoryCategory: String, CaseIterable, Identifiable {
         case .clipboard: return "Clipboard"
         case .screenshots: return "Screenshots"
         case .snippets: return "Snippets"
+        case .sleep: return "Auto Sleep"
         }
     }
 
@@ -1250,6 +1251,7 @@ enum HistoryCategory: String, CaseIterable, Identifiable {
         case .clipboard: return "doc.on.clipboard"
         case .screenshots: return "photo"
         case .snippets: return "text.badge.star"
+        case .sleep: return "moon.zzz"
         }
     }
 }

@@ -248,6 +248,10 @@ final class ClipboardManagerTests: XCTestCase {
             }
             manager.selectedCategory = .screenshots
             waitUntil("screenshots ignore type chips") { manager.filteredHistory.map(\.id) == [screenshot.id, recording.id] }
+            manager.selectedCategory = .sleep
+            waitUntil("sleep has no clipboard rows") { manager.filteredHistory.isEmpty }
+            manager.selectedCategory = .clipboard
+            waitUntil("clipboard restores type filter") { manager.filteredHistory.map(\.id) == [file.id] }
             manager.selectedCategory = .snippets
             waitUntil("snippets use separate store") { manager.filteredHistory.isEmpty }
         }

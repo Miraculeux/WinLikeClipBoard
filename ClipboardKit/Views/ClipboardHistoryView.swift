@@ -14,31 +14,39 @@ struct ClipboardHistoryView: View {
             // ---- Top strata (search + tabs + chips) ----
             VStack(spacing: 8) {
                 HStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(.secondary)
-                        TextField("Search…", text: $clipboardManager.searchText)
-                            .textFieldStyle(.plain)
-                        if !clipboardManager.searchText.isEmpty {
-                            Button(action: { clipboardManager.searchText = "" }) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(.secondary)
+                    if clipboardManager.selectedCategory == .sleep {
+                        Text("Automatic sleep")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        HStack(spacing: 6) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(.secondary)
+                            TextField("Search…", text: $clipboardManager.searchText)
+                                .textFieldStyle(.plain)
+                            if !clipboardManager.searchText.isEmpty {
+                                Button(action: { clipboardManager.searchText = "" }) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(.secondary)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(.quaternary.opacity(0.5))
+                        )
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.quaternary.opacity(0.5))
-                    )
 
                     Menu {
                         Button("Settings…") { openSettings() }
-                        Divider()
-                        Button("Clear History", role: .destructive) {
-                            clipboardManager.clearHistory()
+                        if clipboardManager.selectedCategory != .sleep {
+                            Divider()
+                            Button("Clear History", role: .destructive) {
+                                clipboardManager.clearHistory()
+                            }
                         }
                         Divider()
                         Button("Quit ClipboardKit") { NSApp.terminate(nil) }
@@ -116,6 +124,7 @@ struct ClipboardHistoryView: View {
     /// PNG from Finder lands as a `.fileURL` item (with its real path)
     /// instead of a re-encoded image blob.
     private func handleDrop(providers: [NSItemProvider]) -> Bool {
+        guard clipboardManager.selectedCategory != .sleep else { return false }
         let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         if !fileProviders.isEmpty {
             collectFileURLs(from: fileProviders) { paths in
@@ -209,7 +218,13 @@ struct HistoryListView: View {
         // Snippets live in a parallel data store and have their own row
         // chrome / context menu; route them to a dedicated subview rather
         // than trying to coerce them through `ClipboardItemRow`.
-        if clipboardManager.selectedCategory == .snippets {
+        if clipboardManager.selectedCategory == .sleep {
+            ScrollView {
+                NightSleepView()
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+        } else if clipboardManager.selectedCategory == .snippets {
             SnippetsListView()
         } else if clipboardManager.filteredHistory.isEmpty {
             VStack(spacing: 8) {
@@ -278,6 +293,7 @@ struct HistoryListView: View {
         case .clipboard: return "No clipboard history yet"
         case .screenshots: return "No screenshots yet"
         case .snippets: return "No snippets yet"
+        case .sleep: return "Automatic sleep"
         }
     }
 
@@ -286,6 +302,7 @@ struct HistoryListView: View {
         case .clipboard: return "Copy something to get started"
         case .screenshots: return "Press ⌘⇧S to take one"
         case .snippets: return "Save text from history or create a new one"
+        case .sleep: return "Configure weekly sleep periods"
         }
     }
 }
@@ -358,6 +375,10 @@ struct HistoryFooterView: View {
                     .foregroundColor(.secondary)
             case .snippets:
                 Text("\(clipboardManager.filteredSnippets.count) / \(clipboardManager.snippets.count) snippets")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            case .sleep:
+                Text("System-wide schedule")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
